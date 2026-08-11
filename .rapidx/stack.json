@@ -1,0 +1,111 @@
+{
+  "frontend": {
+    "framework": "angular",
+    "version": "8",
+    "ui_library": [],
+    "state_management": []
+  },
+  "backend": {
+    "language": "csharp",
+    "framework": "dotnet",
+    "language_version": "net10.0",
+    "api_style": []
+  },
+  "database": {
+    "primary": "sqlserver",
+    "primary_version": null,
+    "orm": "efcore",
+    "cache": []
+  },
+  "infrastructure": {
+    "cloud": "azure",
+    "containers": [],
+    "cicd": [],
+    "orchestration": null,
+    "messaging": [
+      "rabbitmq"
+    ]
+  },
+  "testing": {
+    "frameworks": [
+      "xunit",
+      "playwright"
+    ],
+    "unit": [
+      "xunit"
+    ],
+    "e2e": [
+      "playwright"
+    ]
+  },
+  "detected_at": "2026-08-11T10:36:43.464Z",
+  "profile": "default",
+  "installed_components": {
+    "rules": [
+      "common"
+    ],
+    "skills": [
+      "coding-standards",
+      "security-review",
+      "tdd-workflow",
+      "strategic-compact",
+      "search-first",
+      "verification-loop",
+      "spec-driven-dev",
+      "codebase-learning",
+      "cross-platform-commands",
+      "adr-management",
+      "invariant-checks",
+      "understand",
+      "understand-chat",
+      "understand-diff",
+      "understand-explain",
+      "understand-onboard",
+      "understand-domain",
+      "understand-dashboard",
+      "understand-knowledge",
+      "ai-governance",
+      "client-onboarding",
+      "review-gates",
+      "pod-maturity",
+      "architecture-copilot",
+      "frontend-patterns",
+      "e2e-testing",
+      "dotnet-patterns",
+      "dotnet-security",
+      "dotnet-tdd",
+      "dotnet-verification",
+      "backend-patterns",
+      "api-design",
+      "database-migrations"
+    ],
+    "agents": [
+      "planner",
+      "architect",
+      "tdd-guide",
+      "code-reviewer",
+      "security-reviewer",
+      "build-error-resolver",
+      "doc-updater",
+      "spec-writer",
+      "knowledge-curator",
+      "workflow-orchestrator",
+      "adr-writer",
+      "invariant-catalog",
+      "client-onboarder",
+      "e2e-runner",
+      "refactor-cleaner",
+      "csharp-reviewer",
+      "database-reviewer"
+    ],
+    "hooks": [
+      "session-start",
+      "session-end",
+      "audit-trail",
+      "secret-scanner",
+      "codebase-context",
+      "knowledge-sync",
+      "invariant-check"
+    ]
+  }
+}
