@@ -40,6 +40,7 @@ namespace ApexInsurance.Data
         private IRepository<RiskMarketDetail> _riskMarketDetails;
         private IRepository<IntegrationActivity> _integrationActivities;
         private IRepository<ScheduledJob> _scheduledJobs;
+        private IRepository<SavedView> _savedViews;
 
         public UnitOfWork(ApexInsuranceDbContext context)
         {
@@ -77,6 +78,7 @@ namespace ApexInsurance.Data
         public IRepository<RiskMarketDetail> RiskMarketDetails => _riskMarketDetails ?? (_riskMarketDetails = new Repository<RiskMarketDetail>(_context));
         public IRepository<IntegrationActivity> IntegrationActivities => _integrationActivities ?? (_integrationActivities = new Repository<IntegrationActivity>(_context));
         public IRepository<ScheduledJob> ScheduledJobs => _scheduledJobs ?? (_scheduledJobs = new Repository<ScheduledJob>(_context));
+        public IRepository<SavedView> SavedViews => _savedViews ?? (_savedViews = new Repository<SavedView>(_context));
 
         public int SaveChanges()
         {

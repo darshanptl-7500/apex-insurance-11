@@ -2,10 +2,13 @@
     'use strict';
 
     angular.module('apexApp').controller('SearchController', [
-        '$location', 'ApiService', 'APEX_CONFIG',
-        function ($location, ApiService, APEX_CONFIG) {
+        '$location', '$q', 'ApiService', 'APEX_CONFIG',
+        function ($location, $q, ApiService, APEX_CONFIG) {
             var vm = this;
-            var SAVED_KEY = 'apex_bud_saved_searches';
+            // Pre-server-side-persistence storage key — read once, on first load, to offer a
+            // one-time import into the new backend store (see maybeImportLegacySavedSearches()).
+            var LEGACY_SAVED_KEY = 'apex_bud_saved_searches';
+            var legacyImportAttempted = false;
 
             // Stable arrays — ng-options must not get a new array every digest
             // or AngularJS hits $rootScope:infdig and the Policy Search UI goes blank.
@@ -85,7 +88,8 @@
             vm.info = null;
             vm.results = [];
             vm.searched = false;
-            vm.savedSearches = loadSaved();
+            vm.savedSearches = [];
+            refreshSavedSearches();
             vm.queryFilter = '';
             vm.queryLoading = false;
             vm.queryResults = [];
@@ -165,42 +169,137 @@
                 $location.search({});
             };
 
-            function loadSaved() {
+            function mapSavedViewDto(dto) {
+                var criteria = [];
                 try {
-                    return JSON.parse(localStorage.getItem(SAVED_KEY) || '[]');
+                    criteria = JSON.parse(dto.criteriaJson) || [];
                 } catch (e) {
-                    return [];
+                    criteria = [];
                 }
+                return { id: dto.id, name: dto.name, criteria: criteria, savedAt: dto.createdDate };
             }
 
-            function persistSaved() {
-                localStorage.setItem(SAVED_KEY, JSON.stringify(vm.savedSearches));
+            function refreshSavedSearches() {
+                return ApiService.savedViews.list('AdvancedSearch').then(function (list) {
+                    vm.savedSearches = (list || []).map(mapSavedViewDto);
+                    maybeImportLegacySavedSearches();
+                    return vm.savedSearches;
+                }, function () {
+                    vm.savedSearches = [];
+                });
+            }
+
+            // One-time, non-destructive import: if this user has pre-existing localStorage
+            // saved searches (from before server-side persistence shipped) and their new
+            // server-side list is empty, offer to copy them up. The local copy is left
+            // untouched either way — this only adds to the server, never deletes locally.
+            function maybeImportLegacySavedSearches() {
+                if (legacyImportAttempted || vm.savedSearches.length > 0) {
+                    return;
+                }
+                legacyImportAttempted = true;
+
+                var legacy;
+                try {
+                    legacy = JSON.parse(localStorage.getItem(LEGACY_SAVED_KEY) || '[]');
+                } catch (e) {
+                    legacy = [];
+                }
+                if (!legacy.length) {
+                    return;
+                }
+
+                var offer = window.confirm(
+                    'Found ' + legacy.length + ' saved search(es) stored on this browser only. ' +
+                    'Import them so they\'re available on any device? (Your local copy is kept either way.)'
+                );
+                if (!offer) {
+                    return;
+                }
+
+                var imports = legacy.map(function (s) {
+                    return ApiService.savedViews
+                        .create('AdvancedSearch', s.name, JSON.stringify(s.criteria || []))
+                        .catch(function () { return null; });
+                });
+                $q.all(imports).then(refreshSavedSearches);
+            }
+
+            function findSavedSearchByName(name) {
+                for (var i = 0; i < vm.savedSearches.length; i++) {
+                    if (vm.savedSearches[i].name === name) { return vm.savedSearches[i]; }
+                }
+                return null;
+            }
+
+            function persistNewSearch(name, andRun) {
+                return ApiService.savedViews.create('AdvancedSearch', name, JSON.stringify(vm.criteria)).then(function () {
+                    vm.info = 'Saved "' + name + '".';
+                    return refreshSavedSearches();
+                }).then(function () {
+                    if (andRun) { vm.search(); }
+                }, function (err) {
+                    if (err && err.status === 409) {
+                        return handleDuplicateName(name, andRun);
+                    }
+                    vm.error = (err && err.message) || 'Could not save search.';
+                });
+            }
+
+            function handleDuplicateName(name, andRun) {
+                var overwrite = window.confirm('A saved search named "' + name + '" already exists. Overwrite it?');
+                if (overwrite) {
+                    var existing = findSavedSearchByName(name);
+                    if (!existing) {
+                        vm.error = 'Could not find the existing saved search to overwrite.';
+                        return;
+                    }
+                    return ApiService.savedViews.update(existing.id, name, JSON.stringify(vm.criteria)).then(function () {
+                        vm.info = 'Updated "' + name + '".';
+                        return refreshSavedSearches();
+                    }).then(function () {
+                        if (andRun) { vm.search(); }
+                    }, function (err) {
+                        vm.error = (err && err.message) || 'Could not update saved search.';
+                    });
+                }
+
+                var renamed = window.prompt('Enter a different name', name);
+                if (renamed) {
+                    return persistNewSearch(renamed, andRun);
+                }
             }
 
             vm.saveSearch = function (andRun) {
                 var name = window.prompt('Saved search name', 'My search ' + (vm.savedSearches.length + 1));
                 if (!name) { return; }
-                vm.savedSearches.unshift({
-                    name: name,
-                    criteria: angular.copy(vm.criteria),
-                    savedAt: new Date().toISOString()
-                });
-                persistSaved();
-                vm.info = 'Saved "' + name + '".';
-                if (andRun) {
-                    vm.search();
-                }
+                persistNewSearch(name, andRun);
             };
 
             vm.loadSaved = function (s) {
-                vm.criteria = angular.copy(s.criteria);
-                vm.mode = 'policy';
-                vm.search();
+                ApiService.savedViews.apply(s.id).then(function (result) {
+                    var criteria = [];
+                    try {
+                        criteria = JSON.parse(result.criteriaJson) || [];
+                    } catch (e) {
+                        criteria = [];
+                    }
+                    vm.criteria = criteria.length ? criteria : [emptyRow()];
+                    vm.mode = 'policy';
+                    vm.search();
+                }, function (err) {
+                    vm.error = (err && err.message) || 'Could not load saved search.';
+                });
             };
 
             vm.deleteSaved = function (idx) {
-                vm.savedSearches.splice(idx, 1);
-                persistSaved();
+                var s = vm.savedSearches[idx];
+                if (!s) { return; }
+                ApiService.savedViews.remove(s.id).then(function () {
+                    return refreshSavedSearches();
+                }, function (err) {
+                    vm.error = (err && err.message) || 'Could not delete saved search.';
+                });
             };
 
             function asDate(value) {
