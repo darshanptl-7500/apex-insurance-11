@@ -1,0 +1,12 @@
+{
+  "active_spec": "001-saved-searches-profiles",
+  "active_feature": "Persist Advanced Search criteria server-side (Story 1 of Saved Searches & Pipeline Profiles)",
+  "spec_path": "specs/001-saved-searches-profiles/spec.md",
+  "plan_path": "specs/001-saved-searches-profiles/plan.md",
+  "tasks_path": "specs/001-saved-searches-profiles/tasks.md",
+  "checklist_path": "specs/001-saved-searches-profiles/checklist.md",
+  "current_phase": "Phase 4 — Review & Ship Prep",
+  "working_branch": "feat-darshan-jira0001",
+  "blocking_decisions": [],
+  "notes": "T0.1 and Risk #5 resolved 2026-08-11. Implementation complete for T1.1-T3.4. dotnet test green (29/29). Playwright specs written but not executed (no appsettings.json / live SQL Server in this environment). T4.1/T4.2 review agents dispatched."
+}

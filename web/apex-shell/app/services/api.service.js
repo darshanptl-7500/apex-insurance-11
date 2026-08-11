@@ -116,6 +116,24 @@
                 baseUrl: API_BASE_URL
             };
 
+            service.savedViews = {
+                list: function (viewType) {
+                    return service.get('/saved-views', { viewType: viewType });
+                },
+                create: function (viewType, name, criteriaJson) {
+                    return service.post('/saved-views', { viewType: viewType, name: name, criteriaJson: criteriaJson });
+                },
+                update: function (id, name, criteriaJson) {
+                    return service.put('/saved-views/' + id, { name: name, criteriaJson: criteriaJson });
+                },
+                remove: function (id) {
+                    return service.remove('/saved-views/' + id);
+                },
+                apply: function (id) {
+                    return service.post('/saved-views/' + id + '/apply');
+                }
+            };
+
             return service;
         }
     ]);

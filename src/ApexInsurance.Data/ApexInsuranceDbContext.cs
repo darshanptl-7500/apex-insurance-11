@@ -39,6 +39,7 @@ namespace ApexInsurance.Data
         public DbSet<RiskMarketDetail> RiskMarketDetails { get; set; }
         public DbSet<IntegrationActivity> IntegrationActivities { get; set; }
         public DbSet<ScheduledJob> ScheduledJobs { get; set; }
+        public DbSet<SavedView> SavedViews { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -547,6 +548,20 @@ namespace ApexInsurance.Data
             modelBuilder.Entity<HolidayCalendar>().HasKey(h => h.Id);
             modelBuilder.Entity<HolidayCalendar>().Property(h => h.Description).HasMaxLength(200);
             modelBuilder.Entity<HolidayCalendar>().Property(h => h.CountryCode).HasMaxLength(10);
+
+            modelBuilder.Entity<SavedView>().ToTable("SavedViews");
+            modelBuilder.Entity<SavedView>().HasKey(sv => sv.Id);
+            modelBuilder.Entity<SavedView>().Property(sv => sv.ViewType).IsRequired().HasMaxLength(30);
+            modelBuilder.Entity<SavedView>().Property(sv => sv.Name).IsRequired().HasMaxLength(200);
+            modelBuilder.Entity<SavedView>().Property(sv => sv.CriteriaJson).IsRequired();
+            modelBuilder.Entity<SavedView>()
+                .HasIndex(sv => new { sv.UserId, sv.ViewType, sv.Name })
+                .IsUnique();
+            modelBuilder.Entity<SavedView>()
+                .HasOne(sv => sv.User)
+                .WithMany()
+                .HasForeignKey(sv => sv.UserId)
+                .OnDelete(DeleteBehavior.Restrict);
         }
     }
 }

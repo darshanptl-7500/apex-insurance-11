@@ -25,6 +25,7 @@ using ApexInsurance.Services.Policies;
 using ApexInsurance.Services.Quotes;
 using ApexInsurance.Services.Rating;
 using ApexInsurance.Services.Reporting;
+using ApexInsurance.Services.SavedViews;
 using ApexInsurance.Services.Support;
 using ApexInsurance.Services.Workbench;
 using ApexInsurance.Services.Workflow;
@@ -88,6 +89,7 @@ builder.Services.AddScoped<IModellingService, ModellingService>();
 builder.Services.AddScoped<IPipelineService, PipelineService>();
 builder.Services.AddScoped<IUnderwriterFileService, UnderwriterFileService>();
 builder.Services.AddScoped<ISupportHealthService, SupportHealthService>();
+builder.Services.AddScoped<ISavedViewService, SavedViewService>();
 
 builder.Services.AddScoped<IDocumentService>(sp =>
 {

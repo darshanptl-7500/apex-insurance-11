@@ -41,6 +41,7 @@ namespace ApexInsurance.Data
         IRepository<RiskMarketDetail> RiskMarketDetails { get; }
         IRepository<IntegrationActivity> IntegrationActivities { get; }
         IRepository<ScheduledJob> ScheduledJobs { get; }
+        IRepository<SavedView> SavedViews { get; }
 
         int SaveChanges();
     }
