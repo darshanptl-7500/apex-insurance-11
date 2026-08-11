@@ -1,0 +1,90 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node .rapidx/hooks/session-start.js"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node .rapidx/hooks/codebase-context.js"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node .rapidx/hooks/session-end.js"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node .rapidx/hooks/knowledge-sync.js"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node .rapidx/hooks/audit-trail.js"
+          }
+        ],
+        "matcher": ".*"
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node .rapidx/hooks/invariant-check.js"
+          }
+        ],
+        "matcher": "Write|Edit|MultiEdit|NotebookEdit"
+      }
+    ],
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node .rapidx/hooks/secret-scanner.js"
+          }
+        ],
+        "matcher": "Write|Edit|MultiEdit"
+      }
+    ]
+  },
+  "permissions": {
+    "allow": [
+      "Bash(node:.rapidx/hooks/*.js)",
+      "Read(.rapidx/**)",
+      "Write(.rapidx/**)"
+    ]
+  },
+  "rapidx": {
+    "managed": true,
+    "hooksInstalled": [
+      "UserPromptSubmit",
+      "Stop",
+      "PostToolUse",
+      "PreToolUse"
+    ]
+  },
+  "env": {
+    "CLAUDE_PLUGIN_ROOT": "/Users/dapatel/.understand-anything-plugin"
+  }
+}
