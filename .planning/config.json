@@ -1,12 +1,15 @@
 {
-  "active_spec": "001-saved-searches-profiles",
-  "active_feature": "Persist Advanced Search criteria server-side (Story 1 of Saved Searches & Pipeline Profiles)",
-  "spec_path": "specs/001-saved-searches-profiles/spec.md",
-  "plan_path": "specs/001-saved-searches-profiles/plan.md",
-  "tasks_path": "specs/001-saved-searches-profiles/tasks.md",
-  "checklist_path": "specs/001-saved-searches-profiles/checklist.md",
-  "current_phase": "Phase 4 — Review & Ship Prep",
-  "working_branch": "feat-darshan-jira0001",
-  "blocking_decisions": [],
-  "notes": "T0.1 and Risk #5 resolved 2026-08-11. Implementation complete for T1.1-T3.4. dotnet test green (29/29). Playwright specs written but not executed (no appsettings.json / live SQL Server in this environment). T4.1/T4.2 review agents dispatched."
+  "active_spec": "003-persist-pipeline-filter-profiles",
+  "active_feature": "Persist Pipeline filter profile server-side (JIRA-0002, Option A scope)",
+  "spec_path": "specs/003-persist-pipeline-filter-profiles/spec.md",
+  "plan_path": "specs/003-persist-pipeline-filter-profiles/plan.md",
+  "tasks_path": "specs/003-persist-pipeline-filter-profiles/tasks.md",
+  "checklist_path": "specs/003-persist-pipeline-filter-profiles/checklist.md",
+  "current_phase": "Phase 4 — Review & Ship Prep (complete, pending live verification)",
+  "working_branch": "feat-darshan-jira0002",
+  "blocking_decisions": [
+    "Live test verification (npx playwright test + dotnet test) could not be run in this environment — local API can't authenticate to its Azure SQL server (.planning/RISKS.md #1). Must be run against working DB credentials before merge.",
+    "Legacy localStorage import behavior (Open Question #3) — implemented per plan.md's silent import + clear-key design, but not explicitly signed off by product. Flag before shipping if a confirm dialog is preferred instead."
+  ],
+  "notes": "Option A vs B scope decision (Open Question #1) resolved with user 2026-08-12 in favor of Option A (minimal). T0.1 (working branch) resolved by direct evidence. All 20 tasks (T0.1-T4.5) executed across 4 phases via subagents: Phase 1 tests (commit c557817, TC-PIPE-07..11 -- renumbered from planned 05..08/08a since those IDs were already taken), Phase 2 core impl (9de4f07, 5ed3c51, a30be85), Phase 3 legacy import (2d42401), Phase 4 security-reviewer (clean) + code-reviewer (3 findings, all fixed in 34fb5b7 plus new TC-PIPE-12). No backend files touched at any point (confirmed via git diff --stat), matching plan.md Architecture Decision 1. Environment blocker (Azure SQL login failure) prevented any live test execution across all phases -- confirmed independently each time via dotnet run + curl, not assumed; correctness verified by code tracing instead. Spec status updated to Implemented (Option A), pending live UAT. Prior feature 001-saved-searches-profiles (Story 1 / JIRA-0001) is complete and merged to main (PR #2, f21ff25)."
 }

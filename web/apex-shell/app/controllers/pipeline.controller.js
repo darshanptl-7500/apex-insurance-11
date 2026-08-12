@@ -2,15 +2,30 @@
     'use strict';
 
     angular.module('apexApp').controller('PipelineController', [
-        '$routeParams', '$location', '$scope', '$window', '$timeout', 'ApiService', 'AuthService', 'APEX_CONFIG',
-        function ($routeParams, $location, $scope, $window, $timeout, ApiService, AuthService, APEX_CONFIG) {
+        '$routeParams', '$location', '$scope', '$window', '$timeout', '$q', 'ApiService', 'AuthService', 'APEX_CONFIG',
+        function ($routeParams, $location, $scope, $window, $timeout, $q, ApiService, AuthService, APEX_CONFIG) {
             var vm = this;
-            var PROFILE_KEY = 'apex_pipeline_profile';
+            // Legacy pre-JIRA-0002 localStorage key. No longer read/written as an active
+            // store — kept only so maybeImportLegacyProfile() can perform a one-time,
+            // silent import into the server-side PipelineProfile and then clear it.
+            var LEGACY_PROFILE_KEY = 'apex_pipeline_profile';
             var gridApi = null;
+            // Server-side PipelineProfile record for the current user, once known — set by
+            // loadProfile() when one exists (or by vm.saveProfile()'s first create()). Reused
+            // by vm.saveProfile() so a second save updates in place instead of duplicating
+            // (see search.controller.js's saved-search create-vs-update pattern, JIRA-0001).
+            var existingProfileView = null;
 
             vm.bucket = ($routeParams.bucket || 'upcoming').toLowerCase();
             vm.loading = true;
             vm.error = null;
+            // Profile save/load state kept separate from vm.error (the pipeline-*data*-load
+            // error) so a failed profile save/load never hides an already-rendered grid via
+            // pipeline.html's vm.error-gated ng-if blocks. Mirrors vm.queryError's separation
+            // from vm.error for the query-creation flow.
+            vm.profileLoading = true;
+            vm.profileSaved = false;
+            vm.profileError = null;
             vm.rows = [];
             vm.filteredCount = 0;
             vm.summary = {};
@@ -328,31 +343,106 @@
                 gridApi = null;
             }
 
-            function loadProfile() {
-                try {
-                    var raw = $window.localStorage.getItem(PROFILE_KEY);
-                    if (!raw) { return; }
-                    var p = JSON.parse(raw);
-                    if (p.filters) {
-                        angular.extend(vm.filters, p.filters);
-                        // Migrate legacy multi-select chip profile → single dropdown
-                        if (!vm.filters.businessArea && angular.isArray(p.filters.businessAreas) && p.filters.businessAreas.length) {
-                            vm.filters.businessArea = p.filters.businessAreas[0];
-                        }
-                        delete vm.filters.businessAreas;
+            // Applies a parsed profile blob (either a server-fetched criteriaJson or an
+            // imported legacy localStorage blob — both share the same
+            // {filters, columnVisibility, pageSize} shape) onto vm.filters/columnVisibility/
+            // pageSize. Extracted so loadProfile()'s server path and the one-time legacy
+            // import path apply values identically without duplicating the logic.
+            function applyProfileData(p) {
+                if (!p) { return; }
+                if (p.filters) {
+                    angular.extend(vm.filters, p.filters);
+                    // Migrate legacy multi-select chip profile → single dropdown
+                    if (!vm.filters.businessArea && angular.isArray(p.filters.businessAreas) && p.filters.businessAreas.length) {
+                        vm.filters.businessArea = p.filters.businessAreas[0];
                     }
-                    if (p.columnVisibility) { angular.extend(vm.columnVisibility, p.columnVisibility); }
-                    if (p.pageSize) { vm.pageSize = p.pageSize; }
-                } catch (e) { /* ignore */ }
+                    delete vm.filters.businessAreas;
+                }
+                if (p.columnVisibility) { angular.extend(vm.columnVisibility, p.columnVisibility); }
+                if (p.pageSize) { vm.pageSize = p.pageSize; }
+            }
+
+            // One-time, silent import: if this user has no server-side PipelineProfile yet
+            // but has a pre-JIRA-0002 localStorage blob, promote it to the server and clear
+            // the local key. Unlike search.controller.js's maybeImportLegacySavedSearches(),
+            // there's no window.confirm gate and the local copy IS cleared afterward — this
+            // is a single anonymous blob with nothing to name-collide against (plan.md
+            // Architecture Decision 4). Returns a promise that always resolves.
+            function maybeImportLegacyProfile() {
+                var raw;
+                try {
+                    raw = $window.localStorage.getItem(LEGACY_PROFILE_KEY);
+                } catch (e) {
+                    raw = null;
+                }
+                if (!raw) { return $q.when(); }
+
+                var legacy;
+                try {
+                    legacy = JSON.parse(raw);
+                } catch (e) {
+                    // Malformed legacy blob — nothing usable to import, don't crash Pipeline.
+                    return $q.when();
+                }
+                if (!legacy) { return $q.when(); }
+
+                return ApiService.savedViews.create('PipelineProfile', 'default', JSON.stringify(legacy))
+                    .then(function (created) {
+                        existingProfileView = created;
+                        applyProfileData(legacy);
+                        $window.localStorage.removeItem(LEGACY_PROFILE_KEY);
+                    }, function () {
+                        // Server create failed — leave the legacy key in place so it can be
+                        // retried on a later load rather than silently losing the local data.
+                    });
+            }
+
+            // JIRA-0002: server-side PipelineProfile via ApiService.savedViews, replacing the
+            // old $window.localStorage(LEGACY_PROFILE_KEY) read. Mirrors search.controller.js's
+            // refreshSavedSearches() promise shape. Always resolves (never rejects) so callers
+            // can chain off it unconditionally — an empty list or a failed request just leaves
+            // vm.filters/vm.columnVisibility/vm.pageSize at their init defaults (falling back
+            // to the one-time legacy import when applicable).
+            function loadProfile() {
+                return ApiService.savedViews.list('PipelineProfile').then(function (list) {
+                    if (!list || !list.length) {
+                        return maybeImportLegacyProfile();
+                    }
+                    existingProfileView = list[0];
+                    try {
+                        applyProfileData(JSON.parse(list[0].criteriaJson));
+                    } catch (e) { /* ignore malformed criteriaJson */ }
+                }, function () { /* network/API failure — keep defaults, don't block Pipeline */ }).finally(function () {
+                    // Gates the Save Profile button (pipeline.html) so a click during the
+                    // initial round-trip can't race ahead of existingProfileView being set —
+                    // without this, a save that lands before loadProfile() resolves would
+                    // wrongly take the create() path and 409 against
+                    // UQ_SavedViews_User_Type_Name if a server-side profile already exists.
+                    vm.profileLoading = false;
+                });
             }
 
             vm.saveProfile = function () {
-                $window.localStorage.setItem(PROFILE_KEY, JSON.stringify({
+                vm.profileError = null;
+                var criteriaJson = JSON.stringify({
                     filters: vm.filters,
                     columnVisibility: vm.columnVisibility,
                     pageSize: vm.pageSize
-                }));
-                vm.profileSaved = true;
+                });
+                var savePromise = existingProfileView
+                    ? ApiService.savedViews.update(existingProfileView.id, 'default', criteriaJson)
+                    : ApiService.savedViews.create('PipelineProfile', 'default', criteriaJson).then(function (created) {
+                        existingProfileView = created;
+                    });
+
+                savePromise.then(function () {
+                    vm.profileSaved = true;
+                }, function (err) {
+                    // Kept on vm.profileError, not vm.error — vm.error also gates the AG Grid
+                    // / empty-state ng-if in pipeline.html, and a failed *profile save* has
+                    // nothing to do with whether the pipeline data grid should render.
+                    vm.profileError = (err && err.message) || 'Could not save filter profile.';
+                });
             };
 
             vm.toggleGridDisplay = function () {
@@ -568,9 +658,17 @@
                 destroyGrid();
             });
 
-            loadProfile();
+            // loadProfile() is now async (server round-trip). loadRows() reads vm.filters
+            // (businessArea) for its API params, and its .finally() mounts AG Grid using
+            // vm.columnVisibility/vm.pageSize (buildColumnDefs()/ensureGrid()) — both must see
+            // the server profile's values, not the pre-load defaults, so loadRows() is chained
+            // off loadProfile()'s promise instead of firing immediately. loadProfile() always
+            // resolves (see above), so this never blocks Pipeline on a failed profile fetch.
+            // loadSummary()/loadQueryLookups() don't depend on vm.filters and can run in parallel.
+            loadProfile().then(function () {
+                loadRows();
+            });
             loadSummary();
-            loadRows();
             if (vm.bucket === 'queries') { loadQueryLookups(); }
         }
     ]);
