@@ -7,6 +7,11 @@
             var vm = this;
             var PROFILE_KEY = 'apex_pipeline_profile';
             var gridApi = null;
+            // Server-side PipelineProfile record for the current user, once known — set by
+            // loadProfile() when one exists (or by vm.saveProfile()'s first create()). Reused
+            // by vm.saveProfile() so a second save updates in place instead of duplicating
+            // (see search.controller.js's saved-search create-vs-update pattern, JIRA-0001).
+            var existingProfileView = null;
 
             vm.bucket = ($routeParams.bucket || 'upcoming').toLowerCase();
             vm.loading = true;
@@ -328,31 +333,48 @@
                 gridApi = null;
             }
 
+            // JIRA-0002: server-side PipelineProfile via ApiService.savedViews, replacing the
+            // old $window.localStorage(PROFILE_KEY) read. Mirrors search.controller.js's
+            // refreshSavedSearches() promise shape. Always resolves (never rejects) so callers
+            // can chain off it unconditionally — an empty list or a failed request just leaves
+            // vm.filters/vm.columnVisibility/vm.pageSize at their init defaults.
             function loadProfile() {
-                try {
-                    var raw = $window.localStorage.getItem(PROFILE_KEY);
-                    if (!raw) { return; }
-                    var p = JSON.parse(raw);
-                    if (p.filters) {
-                        angular.extend(vm.filters, p.filters);
-                        // Migrate legacy multi-select chip profile → single dropdown
-                        if (!vm.filters.businessArea && angular.isArray(p.filters.businessAreas) && p.filters.businessAreas.length) {
-                            vm.filters.businessArea = p.filters.businessAreas[0];
+                return ApiService.savedViews.list('PipelineProfile').then(function (list) {
+                    if (!list || !list.length) { return; }
+                    existingProfileView = list[0];
+                    try {
+                        var p = JSON.parse(list[0].criteriaJson);
+                        if (p.filters) {
+                            angular.extend(vm.filters, p.filters);
+                            // Migrate legacy multi-select chip profile → single dropdown
+                            if (!vm.filters.businessArea && angular.isArray(p.filters.businessAreas) && p.filters.businessAreas.length) {
+                                vm.filters.businessArea = p.filters.businessAreas[0];
+                            }
+                            delete vm.filters.businessAreas;
                         }
-                        delete vm.filters.businessAreas;
-                    }
-                    if (p.columnVisibility) { angular.extend(vm.columnVisibility, p.columnVisibility); }
-                    if (p.pageSize) { vm.pageSize = p.pageSize; }
-                } catch (e) { /* ignore */ }
+                        if (p.columnVisibility) { angular.extend(vm.columnVisibility, p.columnVisibility); }
+                        if (p.pageSize) { vm.pageSize = p.pageSize; }
+                    } catch (e) { /* ignore malformed criteriaJson */ }
+                }, function () { /* network/API failure — keep defaults, don't block Pipeline */ });
             }
 
             vm.saveProfile = function () {
-                $window.localStorage.setItem(PROFILE_KEY, JSON.stringify({
+                var criteriaJson = JSON.stringify({
                     filters: vm.filters,
                     columnVisibility: vm.columnVisibility,
                     pageSize: vm.pageSize
-                }));
-                vm.profileSaved = true;
+                });
+                var savePromise = existingProfileView
+                    ? ApiService.savedViews.update(existingProfileView.id, 'default', criteriaJson)
+                    : ApiService.savedViews.create('PipelineProfile', 'default', criteriaJson).then(function (created) {
+                        existingProfileView = created;
+                    });
+
+                savePromise.then(function () {
+                    vm.profileSaved = true;
+                }, function (err) {
+                    vm.error = (err && err.message) || 'Could not save filter profile.';
+                });
             };
 
             vm.toggleGridDisplay = function () {
