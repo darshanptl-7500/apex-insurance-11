@@ -19,6 +19,13 @@
             vm.bucket = ($routeParams.bucket || 'upcoming').toLowerCase();
             vm.loading = true;
             vm.error = null;
+            // Profile save/load state kept separate from vm.error (the pipeline-*data*-load
+            // error) so a failed profile save/load never hides an already-rendered grid via
+            // pipeline.html's vm.error-gated ng-if blocks. Mirrors vm.queryError's separation
+            // from vm.error for the query-creation flow.
+            vm.profileLoading = true;
+            vm.profileSaved = false;
+            vm.profileError = null;
             vm.rows = [];
             vm.filteredCount = 0;
             vm.summary = {};
@@ -405,10 +412,18 @@
                     try {
                         applyProfileData(JSON.parse(list[0].criteriaJson));
                     } catch (e) { /* ignore malformed criteriaJson */ }
-                }, function () { /* network/API failure — keep defaults, don't block Pipeline */ });
+                }, function () { /* network/API failure — keep defaults, don't block Pipeline */ }).finally(function () {
+                    // Gates the Save Profile button (pipeline.html) so a click during the
+                    // initial round-trip can't race ahead of existingProfileView being set —
+                    // without this, a save that lands before loadProfile() resolves would
+                    // wrongly take the create() path and 409 against
+                    // UQ_SavedViews_User_Type_Name if a server-side profile already exists.
+                    vm.profileLoading = false;
+                });
             }
 
             vm.saveProfile = function () {
+                vm.profileError = null;
                 var criteriaJson = JSON.stringify({
                     filters: vm.filters,
                     columnVisibility: vm.columnVisibility,
@@ -423,7 +438,10 @@
                 savePromise.then(function () {
                     vm.profileSaved = true;
                 }, function (err) {
-                    vm.error = (err && err.message) || 'Could not save filter profile.';
+                    // Kept on vm.profileError, not vm.error — vm.error also gates the AG Grid
+                    // / empty-state ng-if in pipeline.html, and a failed *profile save* has
+                    // nothing to do with whether the pipeline data grid should render.
+                    vm.profileError = (err && err.message) || 'Could not save filter profile.';
                 });
             };
 

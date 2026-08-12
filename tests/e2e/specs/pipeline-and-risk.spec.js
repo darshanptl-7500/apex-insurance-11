@@ -326,6 +326,42 @@ test.describe('TC-PIPE Pipeline Filter Profile persistence (JIRA-0002)', () => {
     const list = await apiListPipelineProfiles(request, apiURL, token);
     expect(list.length).toBe(1);
   });
+
+  // Code review (pre-ship, JIRA-0002) — confirms the vm.error/vm.profileError split fix in
+  // pipeline.controller.js's vm.saveProfile() failure handler. Before the fix, a failed
+  // profile save wrote to vm.error, which pipeline.html also uses to gate the AG Grid /
+  // empty-state ng-if — so a failed *save* would incorrectly blank an already-rendered grid.
+  // Intercepts the POST to /api/saved-views (the create() path, since resetServerPipelineProfile
+  // guarantees no existing profile) and forces a 500 to exercise vm.saveProfile()'s catch path.
+  test('TC-PIPE-12 a failed profile save shows its own error banner and does not hide the grid', async ({ page, login, apiLogin, apiURL, request }) => {
+    const token = await apiLogin();
+    await resetServerPipelineProfile(request, apiURL, token);
+
+    await login();
+    await page.goto('/#!/pipeline/upcoming');
+    await expect(page.locator('.apex-pipeline-main')).toBeVisible();
+    const gridOrEmpty = page.locator('.ag-root, .apex-pipe-grid, .apex-empty-state').first();
+    await expect(gridOrEmpty).toBeVisible();
+
+    await page.route(`${apiURL}/api/saved-views`, (route) => {
+      if (route.request().method() === 'POST') {
+        return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ message: 'Simulated save failure' }) });
+      }
+      return route.continue();
+    });
+
+    await page.getByRole('button', { name: /Save Profile/i }).click();
+
+    // New, dedicated error banner appears...
+    await expect(page.locator('.apex-alert--danger')).toContainText(/could not save filter profile|simulated save failure/i);
+    // ...the unrelated "saved" confirmation does not...
+    await expect(page.locator('.apex-alert--info')).toHaveCount(0);
+    // ...and critically, the grid (or empty-state) is still shown — a failed profile save
+    // must not fall through to vm.error and hide pipeline data that already rendered fine.
+    await expect(gridOrEmpty).toBeVisible();
+
+    await page.unroute(`${apiURL}/api/saved-views`);
+  });
 });
 
 test.describe('TC-RISK New Risk', () => {
