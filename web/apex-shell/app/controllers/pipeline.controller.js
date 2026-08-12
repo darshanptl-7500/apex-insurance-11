@@ -590,9 +590,17 @@
                 destroyGrid();
             });
 
-            loadProfile();
+            // loadProfile() is now async (server round-trip). loadRows() reads vm.filters
+            // (businessArea) for its API params, and its .finally() mounts AG Grid using
+            // vm.columnVisibility/vm.pageSize (buildColumnDefs()/ensureGrid()) — both must see
+            // the server profile's values, not the pre-load defaults, so loadRows() is chained
+            // off loadProfile()'s promise instead of firing immediately. loadProfile() always
+            // resolves (see above), so this never blocks Pipeline on a failed profile fetch.
+            // loadSummary()/loadQueryLookups() don't depend on vm.filters and can run in parallel.
+            loadProfile().then(function () {
+                loadRows();
+            });
             loadSummary();
-            loadRows();
             if (vm.bucket === 'queries') { loadQueryLookups(); }
         }
     ]);
